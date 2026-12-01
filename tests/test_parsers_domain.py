@@ -1,6 +1,8 @@
 """Tests for the domain-level parsers (robots.txt, llms.txt, MCP discovery,
 UCP profile, bot-protection detection)."""
 
+import pytest
+
 from scovant_core.parsers.bot_protection import detect_bot_protection
 from scovant_core.parsers.llms_txt import parse_llms_txt
 from scovant_core.parsers.mcp import check_mcp_discovery
@@ -110,6 +112,19 @@ CAPTCHA_BODY = """\
 </body>
 </html>
 """
+
+RECAPTCHA_WIDGET = (
+    '<script src="https://www.google.com/recaptcha/api.js" async defer></script>'
+    '<div class="g-recaptcha" data-sitekey="xyz456"></div>'
+)
+
+
+def _full_page(widget: str) -> str:
+    """A content page (about 6 000 visible characters) that embeds a captcha
+    widget for a form — the shape 856 of 877 wrongly blocked corpus pages had."""
+    prose = "<p>" + ("Plans, pricing and documentation for the product. " * 120) + "</p>"
+    return f"<!doctype html><html><head><title>Pricing</title></head><body>{prose}<form>{widget}</form></body></html>"
+
 
 RECAPTCHA_BODY = """\
 <!DOCTYPE html>
@@ -427,6 +442,92 @@ class TestDetectBotProtection:
         result = detect_bot_protection(200, {}, RECAPTCHA_BODY, "ai_crawler")
         assert result["blocked"] is True
         assert result["protection_type"] == "captcha"
+
+    # --- A captcha script on a full page is not a wall (0.26.1) ---
+    # Ordinary pages embed reCAPTCHA / hCaptcha / Turnstile for a login or
+    # contact form. The widget markers decide only on a page that shows at
+    # most 2,000 characters of text; above it only the status does.
+
+    def test_full_page_with_a_captcha_script_is_not_blocked(self):
+        result = detect_bot_protection(200, {}, _full_page(RECAPTCHA_WIDGET), "browser")
+        assert result["blocked"] is False
+        assert result["protection_type"] is None
+
+    @pytest.mark.parametrize("widget", [
+        '<div class="g-recaptcha" data-sitekey="k"></div>',
+        "<script>grecaptcha.ready(function () {});</script>",
+        '<script src="https://www.google.com/recaptcha/api.js"></script>',
+        '<script src="https://js.hcaptcha.com/1/api.js"></script><div class="h-captcha"></div>',
+        '<div class="cf-turnstile" data-sitekey="k"></div>',
+        '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>',
+    ])
+    def test_no_widget_marker_blocks_a_full_page(self, widget):
+        assert detect_bot_protection(200, {}, _full_page(widget), "ai_crawler")["blocked"] is False
+
+    def test_full_page_with_a_captcha_script_and_a_cf_ray_header_is_not_blocked(self):
+        result = detect_bot_protection(200, {"cf-ray": "8a1-VIE"}, _full_page(RECAPTCHA_WIDGET), "browser")
+        assert result["blocked"] is False
+        assert result["cf_ray"] == "8a1-VIE"      # observability fields are kept
+
+    @pytest.mark.parametrize("status", [403, 503])
+    def test_blocking_status_still_blocks_a_full_page_with_a_widget(self, status):
+        result = detect_bot_protection(status, {}, _full_page(RECAPTCHA_WIDGET), "browser")
+        assert result["blocked"] is True
+        assert result["protection_type"] == "http_block"
+
+    def test_widget_decides_exactly_up_to_its_own_size_limit(self):
+        from scovant_core.parsers.bot_protection import _WIDGET_WALL_MAX_SHOWN_CHARS as cap
+
+        assert cap == 2000
+
+        def page(n: int) -> str:
+            return f"<html><body><p>{'a' * n}</p>{RECAPTCHA_WIDGET}</body></html>"
+
+        assert detect_bot_protection(200, {}, page(cap), "browser")["blocked"] is True
+        assert detect_bot_protection(200, {}, page(cap + 1), "browser")["blocked"] is False
+
+    # A challenge page is small in what it SHOWS, not in bytes: real ones carry
+    # kilobytes of inline script and style (two of thirty re-fetched corpus
+    # pages, 2026-12-01: a "Checking your browser - reCAPTCHA" page with 157
+    # characters of text in 11 KB, a "Just a moment..." page with 16 in 3.6 KB).
+
+    def test_a_captcha_wall_padded_with_inline_script_and_style_is_still_a_wall(self):
+        body = (
+            "<html><head><style>" + "body{margin:0;padding:0;font-family:sans-serif}" * 60 + "</style>"
+            "<script>" + "var a=function(){return window.__x||{}};" * 80 + "</script></head>"
+            "<body><h1>Verify you are human</h1><noscript>" + "Enable JavaScript. " * 40 + "</noscript>"
+            "<!-- " + "padding " * 200 + " -->" + RECAPTCHA_WIDGET + "</body></html>"
+        )
+        result = detect_bot_protection(200, {}, body, "browser")
+        assert (result["blocked"], result["protection_type"]) == (True, "captcha")
+
+    def test_text_shown_ignores_script_style_and_comments(self):
+        from scovant_core.parsers.bot_protection import _shown_text_len
+
+        assert _shown_text_len("<p>hello world</p>") == 11
+        assert _shown_text_len("<script>var x = 1;</script><p>hi</p><style>p{}</style><!-- note -->") == 2
+        assert _shown_text_len("<SCRIPT type='x'>abc</SCRIPT >ok") == 2
+        assert _shown_text_len("<script>never closed and long " + "x" * 500) == 0
+        assert _shown_text_len("") == 0
+
+    def test_a_full_page_stays_unblocked_however_much_script_it_carries(self):
+        body = _full_page(RECAPTCHA_WIDGET).replace("</body>", "<script>" + "x=1;" * 5000 + "</script></body>")
+        assert detect_bot_protection(200, {}, body, "browser")["blocked"] is False
+
+    def test_a_vendor_block_page_with_a_paragraph_of_explanation_is_still_a_wall(self):
+        # Bot-manager captcha and "access restricted" pages show 500 to 1,100
+        # characters of text around the widget (six of 28 stored corpus pages
+        # in that range, 2026-12-01) — far above the 400 of a bare interstitial.
+        body = ("<html><head><title>Bot Manager Captcha</title></head><body><h1>Access restricted</h1><p>"
+                + "We have detected unusual activity from your network. " * 18 + "</p>"
+                + RECAPTCHA_WIDGET + "</body></html>")
+        result = detect_bot_protection(200, {}, body, "browser")
+        assert (result["blocked"], result["protection_type"]) == (True, "captcha")
+
+    def test_small_captcha_pages_are_still_walls(self):
+        for body in (CAPTCHA_BODY, RECAPTCHA_BODY):
+            result = detect_bot_protection(200, {}, body, "ai_crawler")
+            assert (result["blocked"], result["protection_type"]) == (True, "captcha")
 
     # --- Akamai: a denial, never the mere presence of the bot-manager sensor ---
     # `_abck` and the `/akam/<n>/` script ride on EVERY response from an

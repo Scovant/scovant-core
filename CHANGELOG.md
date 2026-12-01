@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 Keep a Changelog; versions follow semver. `ruleset_version` changes are called
 out explicitly because scores are only comparable within one ruleset version.
 
+## [0.26.1] - 2026-12-01
+
+`ruleset_version`, `ruleset_digest` and both R2 model ids UNCHANGED.
+
+Fixed: a captcha script on a full page is no longer read as a wall.
+
+- `parsers.bot_protection.detect_bot_protection` treated any reCAPTCHA,
+  hCaptcha or Turnstile marker in the body as a block, at any status and page
+  size. Ordinary pages embed the same widget for a login or contact form. The
+  widget markers now decide only on a page that shows at most
+  `_WIDGET_WALL_MAX_SHOWN_CHARS` = 2,000 characters of text; above that size
+  only a blocking status (403, 503) blocks.
+- The size is the text the page shows (`_shown_text_len`): script, style,
+  noscript, template, svg and comment content is not counted, because a real
+  challenge page carries kilobytes of inline script around a few words. The
+  older body heuristics keep their previous size measure.
+- Why 2,000 and not the interstitial size of 400: on stored HTML of 1,972
+  pages the old rule had blocked, 458 show more than 2,000 characters and are
+  blocked by the widget alone — the 60 of them reviewed are all ordinary
+  content pages. Of 28 pages showing 401 to 2,000 characters, at least six
+  are vendor captcha or block pages, so that range stays blocked, as do app
+  shells that show little text and embed a widget: static HTML cannot tell
+  those from a wall. No page becomes blocked that was not.
+- Effect on results: a page's `bot_protection.blocked` evidence changes for
+  such pages, so the checks that read it (blocked crawlability and the
+  page-level checks that skip a challenge page) now evaluate the real page.
+
 ## [0.26.0] - 2026-11-12
 
 `ruleset_version` UNCHANGED (`2026.10`); **`ruleset_digest` changes**

@@ -826,7 +826,7 @@ This section evaluates tested AI-agent security controls and machine-facing secu
 
 ## Provenance
 
-Core 0.26.0 · ruleset 2026.10 (digest `d19138a8e38e`) · scan `local-golden` · 2026-09-04T00:00:00Z
+Core 0.26.1 · ruleset 2026.10 (digest `d19138a8e38e`) · scan `local-golden` · 2026-09-04T00:00:00Z
 
 Verify with real agents: [scovant.com/scan](https://scovant.com/scan?utm_source=scovant-core&utm_medium=cli&utm_campaign=oss)
 

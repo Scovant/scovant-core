@@ -12,8 +12,9 @@ _CF_BODY_PATTERNS = [
     re.compile(r"enable javascript and cookies", re.I),
 ]
 
-# CAPTCHA WIDGET markers — only present when a captcha is actually embedded
-# (a real wall). Safe to flag regardless of page size.
+# CAPTCHA WIDGET markers — a captcha is embedded in the page. That is a wall
+# only on a page that shows little text: full pages embed the same widget for
+# a form, so above `_WIDGET_WALL_MAX_SHOWN_CHARS` these decide nothing.
 _CAPTCHA_WIDGET_PATTERNS = [
     re.compile(r"g-recaptcha", re.I),
     re.compile(r"grecaptcha\.(?:execute|render|ready)", re.I),
@@ -56,6 +57,12 @@ _CAPTCHA_BODY_PATTERNS = [
 # visible text, body-keyword heuristics are treated as ordinary content.
 _INTERSTITIAL_MAX_VISIBLE_CHARS = 400
 
+# A captcha widget is read as a wall on a page that shows at most this much
+# text. Larger than the interstitial size on purpose: vendor block pages that
+# carry a captcha show 500 to 1,100 characters of explanation, while every
+# stored page above 2,000 that was checked was an ordinary content page.
+_WIDGET_WALL_MAX_SHOWN_CHARS = 2000
+
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 
@@ -64,6 +71,24 @@ def _visible_text_len(body: str) -> int:
     """Approximate visible-text length of an HTML body (tags stripped)."""
     stripped = _TAG_RE.sub(" ", body or "")
     return len(_WS_RE.sub(" ", stripped).strip())
+
+
+# Markup whose content a visitor never reads as page text. A challenge page is
+# small in what it SHOWS while carrying kilobytes of inline script and style.
+_UNSHOWN_RE = re.compile(
+    r"<(script|style|noscript|template|svg)\b[^>]*>.*?(?:</\1\s*>|\Z)|<!--.*?(?:-->|\Z)",
+    re.I | re.S,
+)
+
+
+def _shown_text_len(body: str) -> int:
+    """Length of the text a page shows: `_visible_text_len` without script,
+    style, noscript, template, svg and comment content. Used ONLY to decide
+    whether a captcha widget is the page (0.26.1). The older body heuristics
+    keep `_visible_text_len`: they search the whole body for bare words, and
+    reading them on this stricter size would newly block app shells whose
+    scripts merely mention a captcha."""
+    return _visible_text_len(_UNSHOWN_RE.sub(" ", body or ""))
 
 
 # WAF/CDN headers that indicate bot protection
@@ -124,14 +149,19 @@ def detect_bot_protection(
     """
     lower_headers = {k.lower(): v for k, v in headers.items()}
 
-    # --- CAPTCHA widget actually embedded (real wall, any page size) ---
-    for pat in _CAPTCHA_WIDGET_PATTERNS:
-        if pat.search(body):
-            return _augment_cf_fields({
-                "blocked": True,
-                "protection_type": "captcha",
-                "details": "CAPTCHA widget detected in response body",
-            }, lower_headers)
+    # --- CAPTCHA widget: a wall only when it is the page ---
+    # Ordinary pages embed the same script for a login or contact form; until
+    # 0.26.1 this check ran at any page size and marked them blocked. The size
+    # is the text the page shows (`_shown_text_len`), so a challenge page full
+    # of inline script still counts as small.
+    if _shown_text_len(body) <= _WIDGET_WALL_MAX_SHOWN_CHARS:
+        for pat in _CAPTCHA_WIDGET_PATTERNS:
+            if pat.search(body):
+                return _augment_cf_fields({
+                    "blocked": True,
+                    "protection_type": "captcha",
+                    "details": "CAPTCHA widget detected in response body",
+                }, lower_headers)
 
     # --- Interstitial body-text heuristics (only on small challenge pages) ---
     if _visible_text_len(body) <= _INTERSTITIAL_MAX_VISIBLE_CHARS:
