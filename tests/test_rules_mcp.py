@@ -54,6 +54,14 @@ def test_discovery_invalid_fires_on_a_failed_handshake_only():
     assert rule.evaluate({}, {"mcp": {**dead, "handshake": {"attempted": True, "ok": True}}}) == []
     assert rule.evaluate({}, {"mcp": {**dead, "handshake": {"attempted": False}}}) == []
     assert rule.evaluate({}, {"mcp": {**dead, "exists": False}}) == []
+    # 2.0: "sign in first" is an answer — protected, not dead
+    protected = {"attempted": True, "ok": False, "error": "HTTP 401", "auth_required": True}
+    assert rule.evaluate({}, {"mcp": {**dead, "handshake": protected}}) == []
+    assert rule.measure({}, {"mcp": {**dead, "handshake": protected}}, CTX) is None   # measured: PASS
+    # only the boolean the probe writes counts; anything else is not a sign-in answer
+    for junk in (False, None, "yes", 1):
+        assert rule.evaluate({}, {"mcp": {**dead, "handshake": {**protected, "auth_required": junk}}})
+    assert rule.rule_version == "2.0"
 
 
 def test_discovery_invalid_measure():

@@ -27,8 +27,8 @@ S = OutcomeState
 
 def test_manifest_digest_and_model_id_are_the_published_ones():
     m = technical_manifest()
-    assert m.digest() == "df0e39f075b3"
-    assert model_id(m, PUBLIC_POLICY) == "R2.1@7b46d2ed7f8b"
+    assert m.digest() == "d8ddcb90011b"
+    assert model_id(m, PUBLIC_POLICY) == "R2.1@a0b7f50df7bd"
 
 
 def test_manifest_is_every_public_rule_plus_the_robots_gate():

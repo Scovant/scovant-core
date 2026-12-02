@@ -1,6 +1,6 @@
 {
   "completed_at": "2026-09-04T00:00:00Z",
-  "core_version": "0.26.1",
+  "core_version": "0.27.0",
   "findings": [
     {
       "category": "access",
@@ -2117,7 +2117,7 @@
   ],
   "provenance": {
     "allow_private_networks": false,
-    "core_version": "0.26.1",
+    "core_version": "0.27.0",
     "dependencies": "<runtime>",
     "environment_digest": "<runtime>",
     "error_count": 0,
@@ -2133,7 +2133,7 @@
     "ruleset_version": "2026.10",
     "scan_scope": "CANONICAL",
     "timeout": 60.0,
-    "user_agent": "ScovantCore/0.26.1 (+https://github.com/Scovant/scovant-core)"
+    "user_agent": "ScovantCore/0.27.0 (+https://github.com/Scovant/scovant-core)"
   },
   "readiness": {
     "technical": {
@@ -2189,7 +2189,7 @@
       "evidence_state": "ESTIMATED",
       "grade": "D",
       "label": "Technical Readiness",
-      "model_id": "R2.1@7b46d2ed7f8b",
+      "model_id": "R2.1@a0b7f50df7bd",
       "not_measured": [],
       "rating": 57,
       "scope": "CORE_PASSIVE",

@@ -173,11 +173,16 @@ class McpDiscoveryInvalid(CoreRule):
     code = "MCP_DISCOVERY_INVALID"
     since = "0.10.0"
     maturity = "required"
-    rule_version = "1.0"
+    # 2.0 (Core 0.27.0): an endpoint that answers "sign in first" is alive.
+    rule_version = "2.0"
     scope = "domain"
     category = "actionability"
     # medium: fires ONLY on sites claiming MCP support whose declared endpoint
-    # fails a live initialize handshake — declared-but-dead.
+    # fails a live initialize handshake — declared-but-dead. An endpoint that
+    # asks for authentication (`handshake.auth_required`: a 401, or a
+    # WWW-Authenticate challenge) answered the call: it is protected, not dead,
+    # and never fires. Whether it publishes OAuth metadata is MCP-AUTH-001's
+    # separate, unscored question.
     severity = "medium"
     title = "MCP discovery declares a dead endpoint"
 
@@ -192,6 +197,8 @@ class McpDiscoveryInvalid(CoreRule):
         # declared in the discovery file, or evidence without the key).
         if not handshake.get("attempted") or handshake.get("ok"):
             return []
+        if handshake.get("auth_required") is True:
+            return []  # protected, not dead
         handshake_error = handshake.get("error")
         endpoints = mcp.get("endpoints") or []
         return [
@@ -224,7 +231,9 @@ class McpDiscoveryInvalid(CoreRule):
                     "for the handshake specification). If the MCP server has been "
                     "decommissioned, remove the discovery file instead of leaving "
                     "a dead declaration — agents treat a failed handshake as a "
-                    "broken integration, not a missing one."
+                    "broken integration, not a missing one. An endpoint that "
+                    "requires authentication is not affected: answering an "
+                    "unauthenticated call with HTTP 401 counts as alive."
                 ),
                 metadata={"handshake_error": handshake_error,
                           "endpoints": endpoints},

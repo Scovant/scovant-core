@@ -4,6 +4,44 @@ All notable changes to this project are documented here. The format follows
 Keep a Changelog; versions follow semver. `ruleset_version` changes are called
 out explicitly because scores are only comparable within one ruleset version.
 
+## [0.27.0] - 2026-12-02
+
+`ruleset_version` and `ruleset_digest` UNCHANGED (`2026.10`, `d19138a8e38e`): no
+check changed. The **Technical Readiness model changes**
+(`R2.1@7b46d2ed7f8b` → `R2.1@a0b7f50df7bd`): `MCP_DISCOVERY_INVALID` moves to
+rule version 2.0.
+
+Changed: an MCP endpoint that asks for sign-in is not a dead endpoint.
+
+- `MCP_DISCOVERY_INVALID` fired whenever the endpoint a discovery file
+  declares failed an unauthenticated `initialize` handshake. A server that
+  answers that call with HTTP 401, or with a `WWW-Authenticate` challenge, has
+  answered it: it is protected, not dead. The rule no longer fires when the
+  handshake evidence carries `auth_required: true`, and its outcome there is
+  PASS (the endpoint was measured and is alive).
+- It still fires on every other failed handshake: a 403, 404 or 5xx answer, a
+  timeout, or a 200 that is not a JSON-RPC result.
+- `MCP-AUTH-001` is unchanged and unscored: it still notes a protected
+  endpoint that publishes no OAuth metadata.
+- The Core CLI performs no handshake, so its own scans never fired this rule;
+  the change shows in hosts that supply handshake evidence. Results under the
+  two Technical model ids are not comparable for a site with a protected MCP
+  endpoint.
+
+Changed (CLI only): `--contribute` survives a short outage.
+
+- It retries a contribution that failed on a connection error, a gateway error
+  (502, 504, 520–524, 530), Scovant's maintenance answer (503 with
+  `X-Scovant-Maintenance: 1`) or a 503 that says when to come back
+  (`Retry-After`). It makes at most 3 attempts, waits `Retry-After` capped at
+  10 s (5 s by default) and never runs past about 30 s in total, so a CI job is
+  never held for long. A plain 503 is the server's contributions switch and is
+  still not retried. Neither are 4xx answers or a 500.
+- A retry of a request that did land is harmless: the server keeps one
+  contribution per domain per day.
+- A maintenance failure now prints
+  `failed: Scovant is in maintenance; try again later`.
+
 ## [0.26.1] - 2026-12-01
 
 `ruleset_version`, `ruleset_digest` and both R2 model ids UNCHANGED.
