@@ -9,7 +9,8 @@ out explicitly because scores are only comparable within one ruleset version.
 `ruleset_version` and `ruleset_digest` UNCHANGED (`2026.10`, `d19138a8e38e`): no
 check changed. The **Technical Readiness model changes**
 (`R2.1@7b46d2ed7f8b` → `R2.1@a0b7f50df7bd`): `MCP_DISCOVERY_INVALID` moves to
-rule version 2.0.
+rule version 2.0. `r2.technical.BUILDER_VERSION` moves to `"9"`, so a host
+rebuilding stored outcomes rebuilds every document.
 
 Changed: an MCP endpoint that asks for sign-in is not a dead endpoint.
 

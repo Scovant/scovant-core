@@ -44,7 +44,8 @@ DERIVATION_VERSION = "2"
 #    (capabilities stored in each document change)
 # 8: MCP endpoint detection reads the AI Catalog and real discovery evidence;
 #    owner capability overrides re-judge the checkout rules
-BUILDER_VERSION = "8"
+# 9: an MCP endpoint that asks for sign-in is alive (MCP_DISCOVERY_INVALID 2.0)
+BUILDER_VERSION = "9"
 # Public rules whose finding is an informational marker, not a defect.
 MARKER_CODES: frozenset[str] = frozenset({"AI-BOT-POLICY-001", "WEBMCP-001", "TOOL-RISK-001"})
 
