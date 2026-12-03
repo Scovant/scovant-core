@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 Keep a Changelog; versions follow semver. `ruleset_version` changes are called
 out explicitly because scores are only comparable within one ruleset version.
 
-## [0.27.0] - 2026-12-02
+## [0.27.0] - 2026-12-03
 
 `ruleset_version` and `ruleset_digest` UNCHANGED (`2026.10`, `d19138a8e38e`): no
 check changed. The **Technical Readiness model changes**

@@ -6,7 +6,7 @@ abstract: "Open-source, evidence-first scanner for passive AI agent readiness si
 authors:
   - name: "Scovant"
 version: "0.27.0"
-date-released: "2026-12-02"
+date-released: "2026-12-03"
 license: Apache-2.0
 repository-code: "https://github.com/Scovant/scovant-core"
 url: "https://scovant.com/open-source"
