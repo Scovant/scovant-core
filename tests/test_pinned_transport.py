@@ -116,3 +116,101 @@ def test_secure_client_defaults_to_pinned_transport():
     assert isinstance(c.httpx._transport, PinnedTransport) and c.transport_mode == "pinned"
     c2 = SecureClient(SecurityPolicy(), "ua", transport=_Inner())
     assert c2.transport_mode == "injected"
+
+
+# ── what the server sees is what an unpinned client would send ──────────────
+
+def _plain_headers(method, url, **kw):
+    inner = _Inner()
+    httpx.Client(transport=inner).request(method, url, **kw)
+    return dict(inner.seen[0].headers)
+
+
+def _pinned_request(method, url, **kw):
+    inner = _Inner()
+    t = PinnedTransport(SecurityPolicy(), resolver=_resolver("93.184.216.34"), inner=inner)
+    _client(t).request(method, url, **kw)
+    return inner.seen[0]
+
+
+def test_a_get_is_not_sent_with_a_chunked_body():
+    """Rebuilding the request from `content=<stream>` made every body-less
+    GET go out with `Transfer-Encoding: chunked`; some servers answer that
+    with a truncated body (seen on about 5 % of a 400-site sample)."""
+    sent = dict(_pinned_request("GET", "https://example.com/page").headers)
+    assert "transfer-encoding" not in sent
+    assert sent == _plain_headers("GET", "https://example.com/page")
+
+
+def test_a_post_keeps_its_body_and_headers():
+    request = _pinned_request("POST", "https://example.com/hook", json={"a": 1})
+    assert dict(request.headers) == _plain_headers("POST", "https://example.com/hook", json={"a": 1})
+    assert request.read() == b'{"a":1}'
+
+
+def test_an_internationalised_host_goes_out_in_its_ascii_form():
+    """The URL object decodes such a name (here to a name with an umlaut);
+    in the Host header the decoded form raised UnicodeEncodeError."""
+    request = _pinned_request("GET", "https://xn--bcher-kva.example.com/")
+    assert request.headers["host"] == "xn--bcher-kva.example.com"
+    assert request.extensions["sni_hostname"] == "xn--bcher-kva.example.com"
+    assert request.url.host == "93.184.216.34"
+
+
+def test_the_resolver_is_asked_for_the_ascii_name():
+    asked = []
+
+    def resolve(host, port, *a, **k):
+        asked.append(host)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+
+    t = PinnedTransport(SecurityPolicy(), resolver=resolve, inner=_Inner())
+    _client(t).get("https://xn--bcher-kva.example.com/")
+    assert asked == ["xn--bcher-kva.example.com"]
+
+
+# ── one connection pool per host name ───────────────────────────────────────
+
+def test_two_names_on_one_address_never_share_a_connection_pool():
+    """The pool below is keyed by address. Two names on one address (an apex
+    and its `www`, on a CDN) shared a connection, so the second name's
+    request went out on a TLS session opened for the first; some servers
+    answer that mismatch with 403."""
+    t = PinnedTransport(SecurityPolicy(), resolver=_resolver("93.184.216.34"))
+    apex, www = t._inner_for("example.com"), t._inner_for("www.example.com")
+    assert apex is not www
+    assert t._inner_for("example.com") is apex
+    t.close()
+
+
+def test_an_injected_inner_transport_serves_every_name():
+    inner = _Inner()
+    t = PinnedTransport(SecurityPolicy(), resolver=_resolver("93.184.216.34"), inner=inner)
+    assert t._inner_for("example.com") is inner and t._inner_for("www.example.com") is inner
+
+
+def test_requests_for_two_names_go_through_their_own_pools(monkeypatch):
+    used = []
+    t = PinnedTransport(SecurityPolicy(), resolver=_resolver("93.184.216.34"))
+
+    def fake_inner_for(host):
+        used.append(host)
+        return _Inner()
+
+    monkeypatch.setattr(t, "_inner_for", fake_inner_for)
+    c = _client(t)
+    c.get("https://example.com/")
+    c.get("https://www.example.com/")
+    assert used == ["example.com", "www.example.com"]
+
+
+def test_the_host_header_keeps_its_usual_spelling():
+    request = _pinned_request("GET", "https://example.com/")
+    assert request.headers.raw[0] == (b"Host", b"example.com")
+
+
+def test_transport_options_reach_every_per_name_pool():
+    t = PinnedTransport(SecurityPolicy(), resolver=_resolver("93.184.216.34"), verify=False)
+    import ssl
+    assert t._inner_for("example.com")._pool._ssl_context.verify_mode == ssl.CERT_NONE
+    t.close()

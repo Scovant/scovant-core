@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 Keep a Changelog; versions follow semver. `ruleset_version` changes are called
 out explicitly because scores are only comparable within one ruleset version.
 
+## [0.27.1] - 2026-12-11
+
+`ruleset_version`, `ruleset_digest` and both R2 model ids UNCHANGED.
+
+Fixed: every GET was sent with `Transfer-Encoding: chunked`, and two host
+names on one address shared a connection.
+
+- `security.pinned_transport.PinnedTransport` rebuilds each request for the
+  address it checked. It rebuilt the body from `content=<stream>`, and the
+  HTTP library then marks a body it cannot measure as chunked, so a GET with
+  no body went out with `Transfer-Encoding: chunked`. Most servers ignore
+  that. Some answer with a body that stops part-way, which the client reports
+  as a protocol error: on a sample of 400 sites, 22 that answered an ordinary
+  client failed this way (among them large CDN-fronted sites). The request
+  body is now handed over as the stream it already is; a pinned request
+  carries exactly the headers an unpinned one would.
+- A redirect to an internationalised host name raised `UnicodeEncodeError`:
+  the decoded form of the name was put in the `Host` header. The transport
+  now uses the ASCII form for the lookup, the `Host` header and TLS.
+- Two host names on one address shared a connection. The connection pool is
+  keyed by the address the transport connects to, so a redirect from an apex
+  to its `www` on the same CDN address reused the TLS session opened for the
+  first name; the server then sees a `Host` that does not match the session
+  and may answer 403 (7 of 400 sampled sites). Each host name now has its own
+  connection pool. The `Host` header also keeps its usual spelling (it was
+  sent as lower-case `host`).
+- Effect on results: a scan of an affected site reported its pages as
+  unreadable (ERROR, lower coverage). Such sites are now read. No check, rule
+  or score formula changed; scores of sites that were read before are the
+  same.
+
 ## [0.27.0] - 2026-12-03
 
 `ruleset_version` and `ruleset_digest` UNCHANGED (`2026.10`, `d19138a8e38e`): no

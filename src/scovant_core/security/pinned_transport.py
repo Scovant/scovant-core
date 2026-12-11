@@ -25,12 +25,29 @@ class PinnedTransport(httpx.BaseTransport):
         # None = the system resolver, looked up at call time (not bound at
         # import), so anything that replaces `socket.getaddrinfo` applies here too.
         self._resolver = resolver
+        self._injected = inner
+        self._transport_kwargs = transport_kwargs
+        # Requests to an IP literal go here; named hosts get a pool each.
         self._inner = inner or httpx.HTTPTransport(**transport_kwargs)
+        self._per_host: dict[str, httpx.BaseTransport] = {}
         self._cache: dict[tuple[str, int], str] = {}
 
     # -- helpers ----------------------------------------------------------
     def _exempt(self, host: str) -> bool:
         return self.policy.allow_private_networks and host in self.policy.private_hosts
+
+    def _inner_for(self, host: str) -> httpx.BaseTransport:
+        """One connection pool per host name. The pool is keyed by the
+        address we connect to, so two names on one address (an apex and its
+        `www` on a CDN) would otherwise share a connection: the second name's
+        request would go out on a TLS session opened for the first, and some
+        servers answer that mismatch with 403."""
+        if self._injected is not None:
+            return self._injected
+        inner = self._per_host.get(host)
+        if inner is None:
+            inner = self._per_host[host] = httpx.HTTPTransport(**self._transport_kwargs)
+        return inner
 
     @staticmethod
     def _is_ip(host: str) -> bool:
@@ -65,7 +82,9 @@ class PinnedTransport(httpx.BaseTransport):
 
     # -- transport --------------------------------------------------------
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        host = (request.url.host or "").lower()
+        # The host as it goes on the wire: `URL.host` is the decoded form of
+        # an internationalised name and cannot be put in a header.
+        host = request.url.raw_host.decode("ascii").lower()
         port = request.url.port or (443 if request.url.scheme == "https" else 80)
         if self._is_ip(host):
             if not self._exempt(host):
@@ -78,15 +97,16 @@ class PinnedTransport(httpx.BaseTransport):
         pinned_host = f"[{ip}]" if ":" in ip else ip
         pinned_url = request.url.copy_with(host=pinned_host)
         headers = request.headers.copy()
-        headers["host"] = host if request.url.port is None else f"{host}:{request.url.port}"
-        try:
-            content = request.stream
-            pinned = httpx.Request(request.method, pinned_url, headers=headers, content=content,
-                                    extensions={**request.extensions, "sni_hostname": host})
-        except Exception:
-            pinned = httpx.Request(request.method, pinned_url, headers=headers, content=request.read(),
-                                    extensions={**request.extensions, "sni_hostname": host})
-        return self._inner.handle_request(pinned)
+        headers["Host"] = host if request.url.port is None else f"{host}:{request.url.port}"
+        # The body is handed over as the stream it already is. Rebuilding it
+        # from `content=` made a body-less GET go out with
+        # `Transfer-Encoding: chunked`, which some servers answer with a
+        # truncated body.
+        pinned = httpx.Request(request.method, pinned_url, headers=headers, stream=request.stream,
+                               extensions={**request.extensions, "sni_hostname": host})
+        return self._inner_for(host).handle_request(pinned)
 
     def close(self) -> None:
         self._inner.close()
+        for inner in self._per_host.values():
+            inner.close()
