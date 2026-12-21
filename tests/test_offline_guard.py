@@ -111,6 +111,6 @@ def test_default_pinned_transport_resolves_through_the_guarded_getaddrinfo():
     from scovant_core.security.policy import SecurityPolicy
 
     transport = PinnedTransport(SecurityPolicy(), inner=httpx.MockTransport(lambda r: httpx.Response(200)))
-    assert transport._pin("example.com", 443) == DOCUMENTATION_ADDRESS
+    assert transport._pin("example.com", 443) == [DOCUMENTATION_ADDRESS]
     with pytest.raises(RuntimeError, match=OFFLINE_MESSAGE):
         transport._pin("scovant.com", 443)

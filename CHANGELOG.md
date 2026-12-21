@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 Keep a Changelog; versions follow semver. `ruleset_version` changes are called
 out explicitly because scores are only comparable within one ruleset version.
 
+## [0.27.2] - 2026-12-21
+
+`ruleset_version`, `ruleset_digest` and both R2 model ids UNCHANGED.
+
+Fixed: a host name with several addresses was unreachable when the first one
+did not accept connections.
+
+- `security.pinned_transport.PinnedTransport` resolves a name once, checks
+  every address and connects to an address it checked. It kept only the first
+  one. An ordinary client moves on to the next address when a connection
+  cannot be opened; the pinned transport reported a connect error instead. A
+  repeated comparison of 400 sites found one that an ordinary client read
+  (after a ten-second wait on the dead address) and the pinned transport did
+  not.
+- The transport now keeps the whole checked list and, on a connect error or
+  a connect timeout only, tries the next address from that list. Nothing has
+  been sent at that point, so this is safe for any method. A failure after
+  the connection was opened (read timeout, protocol error) is never retried.
+- The name is still looked up exactly once: the fallback never resolves
+  again, and one non-public address among the answers still refuses the whole
+  name before any connection.
+- A TLS failure is not a reason to move on. A certificate that does not
+  verify is reported by the HTTP library as the same connect error as a
+  refused connection; the transport tells them apart
+  (`pinned_transport.connection_not_opened`) and stops, as an ordinary client
+  does, so a bad certificate on one address is never hidden behind another.
+- At most two addresses are tried for a request
+  (`pinned_transport.MAX_ADDRESSES_TRIED`). When both fail, later requests to
+  that name through the same client try one address until one answers, so a
+  site that is down costs one extra connect timeout per client, not one per
+  request. The address that answered is tried first afterwards. The address family is chosen as before: IPv4 when the name has
+  any, otherwise IPv6; an IPv6 address is not a fallback for an IPv4 one.
+- Effect on results: a scan of such a site reported its documents as
+  unreadable (ERROR, lower coverage) on the runs where the dead address came
+  first. No check, rule or score formula changed.
+
 ## [0.27.1] - 2026-12-11
 
 `ruleset_version`, `ruleset_digest` and both R2 model ids UNCHANGED.
