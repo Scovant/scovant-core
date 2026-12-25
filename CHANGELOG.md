@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows
 Keep a Changelog; versions follow semver. `ruleset_version` changes are called
 out explicitly because scores are only comparable within one ruleset version.
 
+## [0.28.0] - 2026-12-25
+
+`ruleset_version`, `ruleset_digest` and both R2 model ids UNCHANGED. Report
+schema unchanged. No check, score or machine-readable output changed.
+
+We're inviting WooCommerce agency teams to discuss how they check product
+variants after an update. Participation is optional. No store access is
+needed: <https://scovant.com/contact?subject=Core-Release-WooCommerce>
+
+Added: an optional interview line in the interactive CLI, until 1 March 2027.
+
+- After a fully successful plain-text `scovant scan` (exit code 0, no fetch
+  error) in an interactive terminal, the CLI prints one extra line with a
+  fixed link to the same invitation. Both command names (`scovant`,
+  `scovant-core`) behave the same.
+- The line is NOT printed with `--quiet`, `--output`, `--contribute`,
+  `--min-score`, `--fail-on`, `--require-canonical`, `--fail-on-security`, a
+  non-text `--format`, when stdin or stdout is not a terminal, or when a CI
+  environment variable is set. When the terminal cannot be determined,
+  nothing is printed.
+- It never appears in JSON, Markdown or HTML reports, the MCP server, the
+  library API or the GitHub Action: it is decided at the command level and
+  is not part of the report.
+- No network call, no file and no counter. The URL is the same for every
+  site scanned.
+- `SCOVANT_NO_INTERVIEW=1` (any non-empty value) hides it. From 1 March 2027
+  00:00 UTC, by the local clock, it is no longer printed by any version.
+- README: the same invitation after the example output.
+
 ## [0.27.2] - 2026-12-21
 
 `ruleset_version`, `ruleset_digest` and both R2 model ids UNCHANGED.

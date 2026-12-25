@@ -31,7 +31,7 @@ npx @scovant/core scan https://example.com                  # Node launcher, nee
 Same Core version does not guarantee the same dependency graph months
 later. Each release ships exact pins:
 
-    pip install "scovant-core==0.27.2" -c https://raw.githubusercontent.com/Scovant/scovant-core/v0.27.2/constraints/constraints-0.27.2.txt
+    pip install "scovant-core==0.28.0" -c https://raw.githubusercontent.com/Scovant/scovant-core/v0.28.0/constraints/constraints-0.28.0.txt
 
 Every report records what actually ran (`provenance.dependencies`,
 `provenance.environment_digest`).
@@ -66,7 +66,7 @@ SCOVANT CORE
 
 Target: https://example.com/
 Profile: commerce (auto → commerce, confidence 0.85)
-Core version: 0.27.2
+Core version: 0.28.0
 
 Technical Readiness  82 / 100  B · coverage 97% · model R2.1@a0b7f50df7bd
 Not measured by Core: MCP_DISCOVERY_INVALID (handshake_not_performed)
@@ -176,6 +176,19 @@ R2 model, see [`docs/r2.md`](docs/r2.md)): `--min-score` and
 no number fails `--min-score`. It is Core's only rating: the five-domain
 Static Signal Score that 0.18.0 deprecated was removed in 0.19.0 (see the
 [CHANGELOG](CHANGELOG.md) for the migration notes).
+
+### Do you maintain WooCommerce stores?
+
+We'd like to learn how you catch product variant errors after a release.
+[Volunteer for a 25-minute conversation](https://scovant.com/contact?subject=Core-README-WooCommerce)
+and see a sample report. No store access or customer data needed.
+
+Until 1 March 2027 the CLI prints the same invitation as one extra line after
+a successful plain-text `scovant scan` in an interactive terminal. It is not
+printed with `--quiet`, `--output`, `--contribute`, a threshold flag, a
+non-text `--format`, a pipe or redirect, or in CI, and it never appears in
+JSON, Markdown, HTML, MCP or Action output. The line is a fixed link: Core
+sends nothing and stores nothing. Set `SCOVANT_NO_INTERVIEW=1` to hide it.
 
 ## What Core checks
 
@@ -297,7 +310,7 @@ Which readiness rules read the same signal as each check:
 ```
 
 `@v0` is the moving major tag while the package is pre-1.0 — see
-[`docs/releasing.md`](docs/releasing.md); pin `@v0.27.2` instead for an
+[`docs/releasing.md`](docs/releasing.md); pin `@v0.28.0` instead for an
 exact, never-moving version. `allow-private-networks` is what makes this
 example work against a private CI runner scanning its own not-yet-public
 staging host — see "Free boundary" below.

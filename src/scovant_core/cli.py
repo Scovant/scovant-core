@@ -16,8 +16,10 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -69,6 +71,32 @@ _PROFILES = PROFILES
 _FORMATS = ("text", "json", "markdown", "html")
 _FAIL_ON = ("fail", "warn", "never")
 _FAIL_ON_SECURITY = ("critical", "high", "medium", "never")
+
+# Optional interview line (see README "Talk to us"). One static line after a
+# fully successful plain-text scan, shown only to a person at a terminal and
+# only until `_INTERVIEW_UNTIL`. It is decided here, at the command level, and
+# never enters the report object or any renderer, so JSON/Markdown/HTML, the
+# MCP server, the library API and the GitHub Action cannot carry it. Nothing
+# is sent or stored: the URL is a constant and the user opens it or not.
+_INTERVIEW_URL = "https://scovant.com/contact?subject=Core-CLI-WooCommerce"
+_INTERVIEW_LINE = f"WooCommerce teams · Optional interview: {_INTERVIEW_URL}"
+_INTERVIEW_UNTIL = datetime(2027, 3, 1, tzinfo=UTC)
+_INTERVIEW_OPT_OUT = "SCOVANT_NO_INTERVIEW"
+# A CI runner can allocate a pseudo-terminal, so `isatty()` alone is not
+# enough to tell a person from a pipeline.
+_CI_ENV_VARS = (
+    "CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE",
+    "CIRCLECI", "JENKINS_URL", "TEAMCITY_VERSION", "TF_BUILD", "TRAVIS",
+    "BITBUCKET_BUILD_NUMBER", "CODEBUILD_BUILD_ID", "DRONE", "APPVEYOR",
+)
+
+
+def _interview_now() -> datetime:
+    return datetime.now(UTC)
+
+
+# Test-injection hook for the expiry check, like `_CLOCK` above.
+_INTERVIEW_NOW: Callable[[], datetime] = _interview_now
 
 # Marker attribute so `_enable_verbose_logging` never attaches a second
 # handler to the `scovant_core` logger when `main()` is called more than
@@ -301,6 +329,44 @@ def _threshold_exit_code(
     return _EXIT_OK
 
 
+def _is_interactive_terminal() -> bool:
+    """Both ends are a terminal. Anything we cannot determine counts as no."""
+    try:
+        return bool(sys.stdin.isatty()) and bool(sys.stdout.isatty())
+    except Exception:  # noqa: BLE001 — closed/absent/replaced streams
+        return False
+
+
+def _should_offer_interview(args: argparse.Namespace, report: Report, exit_code: int) -> bool:
+    if exit_code != _EXIT_OK or report.metrics.get("entry_error") is not None:
+        return False
+    if args.format != "text" or args.output or args.quiet or args.contribute:
+        return False
+    if (
+        args.min_score is not None or args.require_canonical
+        or args.fail_on != "never" or args.fail_on_security != "never"
+    ):
+        return False
+    if os.environ.get(_INTERVIEW_OPT_OUT) or any(os.environ.get(name) for name in _CI_ENV_VARS):
+        return False
+    if _INTERVIEW_NOW() >= _INTERVIEW_UNTIL:
+        return False
+    return _is_interactive_terminal()
+
+
+def _print_interview_line() -> None:
+    print(_INTERVIEW_LINE)
+
+
+def _maybe_offer_interview(args: argparse.Namespace, report: Report, exit_code: int) -> None:
+    """Never raises and never changes the exit code — the scan already succeeded."""
+    try:
+        if _should_offer_interview(args, report, exit_code):
+            _print_interview_line()
+    except Exception:  # noqa: BLE001 — an optional line must not fail a scan
+        pass
+
+
 def _run_scan(args: argparse.Namespace) -> int:
     if not _validate_url(args.url):
         return _invalid_input("URL must start with http:// or https:// and include a host")
@@ -401,6 +467,7 @@ def _run_scan(args: argparse.Namespace) -> int:
             result = send(payload)
             print(f"contributed: {payload['domain']} ({result.message})", file=sys.stderr)
 
+    _maybe_offer_interview(args, report, exit_code)
     return exit_code
 
 
